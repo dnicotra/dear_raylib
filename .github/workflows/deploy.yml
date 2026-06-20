@@ -22,9 +22,24 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Expose whether Pages is enabled so the deploy job can be skipped gracefully.
+    outputs:
+      pages_enabled: ${{ steps.check-pages.outputs.enabled }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Check if GitHub Pages is enabled
+        id: check-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${GITHUB_REPOSITORY}/pages" >/dev/null 2>&1; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::GitHub Pages is not enabled — building only, skipping deploy. Enable it under Settings → Pages (Source: GitHub Actions) to publish."
+          fi
 
       - name: Setup Emscripten
         uses: mymindstorm/setup-emsdk@v14
@@ -63,6 +78,8 @@ jobs:
 
   deploy:
     needs: build
+    # Only deploy when Pages is enabled; otherwise the build job alone succeeds.
+    if: needs.build.outputs.pages_enabled == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
